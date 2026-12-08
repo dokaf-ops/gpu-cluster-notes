@@ -35,3 +35,20 @@ working notes from ~14 months on a dedicated training cluster. contract reliabil
 - TODO: dig into whether the baseboard thermal reporting issue is firmware or sensor
 
 `gpu_fail_classifier.py` — stdin filter that classifies GPU failure log lines (dmesg, syslog, DCGM) into triage buckets: fatal vs warning-tier XIDs, ECC correctable/uncorrectable, row-remap exhaustion, NVLink CRC and replay errors, fabric faults, thermal throttling, NCCL timeouts. No dependencies, just pipe logs in. Written for the 2-am page where you need to know in ten seconds whether a node is coming back or needs a drain-and-replace.
+
+
+`nccl_triage.py` - log triager for collective timeouts and straggler ranks across distributed runs. Parses per-rank step timings and NCCL error lines from training logs (or stdin).
+
+### Usage
+```bash
+# Pass log file directly
+python3 nccl_triage.py training.log
+
+# Or pipe from a running job / log stream
+tail -n 500 torchrun.log | python3 nccl_triage.py
+```
+
+### Reading the output
+- **NCCL Errors**: Lists watchdog timeouts, connection resets, and unhandled CUDA errors with line numbers and rank IDs.
+- **Straggler Detection**: Calculates cluster median step time and flags any rank running >25% slower than the median.
+- **Triage Assessment**: Distinguishes between an isolated slow rank (thermals, PCIe degradation, host CPU bottleneck) and cluster-wide / ring stalls (RoCE/IB fabric congestion, pause frame storms, switch link errors).
